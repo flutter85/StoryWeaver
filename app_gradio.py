@@ -3,6 +3,7 @@ from typing import Optional
 
 import gradio as gr
 
+from evaluate_performance import run_full_evaluation
 from game_state import GameState
 from intent_config import (
     DEFAULT_CONSISTENCY_CHECK_INTERVAL,
@@ -691,11 +692,170 @@ def on_pick_option_3():
     return _run_turn(player_text=option["text"], selected_intent=option["intent"])
 
 
+def _format_evaluation_results(report: dict) -> str:
+    """Format evaluation report as HTML for display."""
+    html = """
+<div style='font-family: Arial, sans-serif; max-width: 1000px; margin: 0 auto;'>
+    <h2 style='color: #243d5d; border-bottom: 2px solid #5564d6; padding-bottom: 10px;'>📊 Performance Evaluation Report</h2>
+    
+    <div style='margin-top: 20px;'>
+        <h3 style='color: #536887; margin-top: 0;'>1️⃣ Intent Recognition Accuracy</h3>
+        <div style='background: #f5f7fc; border-left: 4px solid #5564d6; padding: 15px; border-radius: 8px;'>
+"""
+    
+    intent_report = report.get("intent_matching_accuracy", {})
+    overall_acc = intent_report.get("overall_accuracy", 0)
+    correct = intent_report.get("correct", 0)
+    total = intent_report.get("total", 0)
+    per_label = intent_report.get("per_label_accuracy", {})
+    
+    html += f"""
+            <div style='font-size: 16px; margin-bottom: 12px;'>
+                <strong>Overall Accuracy:</strong> <span style='color: #4ba8f0; font-size: 20px; font-weight: bold;'>{overall_acc*100:.2f}%</span>
+                <br/>
+                <span style='color: #677c9e;'>Correct: {correct}/{total} samples</span>
+            </div>
+            <div style='background: white; padding: 10px; border-radius: 6px;'>
+                <strong style='color: #243d5d;'>Per-Intent Accuracy:</strong>
+                <ul style='margin: 8px 0; padding-left: 20px;'>
+"""
+    
+    for intent_label, acc in per_label.items():
+        html += f"                    <li>{intent_label}: <strong style='color: #2e92e3;'>{acc*100:.2f}%</strong></li>\n"
+    
+    html += """
+                </ul>
+            </div>
+        </div>
+    </div>
+    
+    <div style='margin-top: 25px;'>
+        <h3 style='color: #536887; margin-top: 0;'>2️⃣ Generation Responsiveness</h3>
+        <div style='background: #f5f7fc; border-left: 4px solid #5564d6; padding: 15px; border-radius: 8px;'>
+"""
+    
+    gen_report = report.get("generation_responsiveness", {})
+    total_turns = gen_report.get("turns_total", 0)
+    success_turns = gen_report.get("turns_successful", 0)
+    failed_turns = gen_report.get("turns_failed", 0)
+    latency_data = gen_report.get("latency", {})
+    consistency_data = gen_report.get("consistency", {})
+    
+    html += f"""
+            <div style='display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 15px;'>
+                <div style='background: white; padding: 12px; border-radius: 6px;'>
+                    <div style='color: #677c9e; font-size: 14px;'>Total Turns</div>
+                    <div style='color: #4ba8f0; font-size: 24px; font-weight: bold;'>{total_turns}</div>
+                </div>
+                <div style='background: white; padding: 12px; border-radius: 6px;'>
+                    <div style='color: #677c9e; font-size: 14px;'>Success/Failed</div>
+                    <div style='color: #2e92e3; font-size: 18px; font-weight: bold;'>{success_turns} ✓ / {failed_turns} ✗</div>
+                </div>
+            </div>
+            
+            <div style='background: white; padding: 12px; border-radius: 6px; margin-bottom: 15px;'>
+                <strong style='color: #243d5d;'>Response Latency:</strong>
+                <ul style='margin: 8px 0; padding-left: 20px;'>
+                    <li>Mean: <strong style='color: #2e92e3;'>{latency_data.get("mean", 0):.2f}s</strong></li>
+                    <li>Median: <strong style='color: #2e92e3;'>{latency_data.get("median", 0):.2f}s</strong></li>
+                    <li>Min: {latency_data.get("min", 0):.2f}s</li>
+                    <li>Max: {latency_data.get("max", 0):.2f}s</li>
+                </ul>
+            </div>
+            
+            <div style='background: white; padding: 12px; border-radius: 6px;'>
+                <strong style='color: #243d5d;'>Plot Consistency:</strong>
+                <ul style='margin: 8px 0; padding-left: 20px;'>
+                    <li>Avg Issues per Turn: <strong>{consistency_data.get("mean_issues_per_turn", 0):.2f}</strong></li>
+                    <li>Repaired Turn Ratio: <strong style='color: #2e92e3;'>{(consistency_data.get("repaired_turn_ratio", 0)*100):.2f}%</strong></li>
+                </ul>
+            </div>
+        </div>
+    </div>
+    
+    <div style='margin-top: 25px;'>
+        <h3 style='color: #536887; margin-top: 0;'>3️⃣ User Experience Scores</h3>
+        <div style='background: #f5f7fc; border-left: 4px solid #5564d6; padding: 15px; border-radius: 8px;'>
+"""
+    
+    ux_report = report.get("user_experience_proxy", {})
+    completion_ratio = ux_report.get("turn_completion_ratio", 0)
+    responsiveness_score = ux_report.get("responsiveness_score", 0)
+    immersion_score = ux_report.get("immersion_proxy_score", 0)
+    
+    def score_to_color(score):
+        if score >= 0.8:
+            return "#16a34a"  # green
+        elif score >= 0.6:
+            return "#ea8c55"  # orange
+        else:
+            return "#ef4444"  # red
+    
+    html += f"""
+            <div style='display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px;'>
+                <div style='background: white; padding: 15px; border-radius: 6px; text-align: center; border-top: 3px solid {score_to_color(completion_ratio)};'>
+                    <div style='color: #677c9e; font-size: 12px; text-transform: uppercase; margin-bottom: 8px;'>Turn Completion Ratio</div>
+                    <div style='color: {score_to_color(completion_ratio)}; font-size: 32px; font-weight: bold;'>{completion_ratio*100:.1f}%</div>
+                </div>
+                <div style='background: white; padding: 15px; border-radius: 6px; text-align: center; border-top: 3px solid {score_to_color(responsiveness_score)};'>
+                    <div style='color: #677c9e; font-size: 12px; text-transform: uppercase; margin-bottom: 8px;'>Responsiveness Score</div>
+                    <div style='color: {score_to_color(responsiveness_score)}; font-size: 32px; font-weight: bold;'>{responsiveness_score:.2f}/1.0</div>
+                </div>
+                <div style='background: white; padding: 15px; border-radius: 6px; text-align: center; border-top: 3px solid {score_to_color(immersion_score)};'>
+                    <div style='color: #677c9e; font-size: 12px; text-transform: uppercase; margin-bottom: 8px;'>Immersion Score</div>
+                    <div style='color: {score_to_color(immersion_score)}; font-size: 32px; font-weight: bold;'>{immersion_score:.2f}/1.0</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div style='margin-top: 30px; padding: 15px; background: #eef0f7; border-radius: 8px; color: #536887; font-size: 14px; line-height: 1.6;'>
+        <strong>📋 Evaluation Notes:</strong>
+        <ul style='margin: 10px 0; padding-left: 20px;'>
+            <li>Intent accuracy measures the system's ability to identify player choice intents.</li>
+            <li>Responsiveness evaluates narrative generation speed and plot consistency.</li>
+            <li>UX scores combine all metrics to reflect overall gameplay experience quality.</li>
+        </ul>
+    </div>
+</div>
+"""
+    
+    return html
+
+
+def on_run_evaluation():
+    """Run evaluation and return formatted results."""
+    try:
+        report = run_full_evaluation(
+            intent_data_path="data/intent_training.jsonl",
+            play_script_path="data/eval_play_script.txt",
+            max_turns=6,
+        )
+        html = _format_evaluation_results(report)
+        return html
+    except Exception as error:
+        error_html = f"""
+<div style='background: #fee; padding: 20px; border-radius: 8px; color: #c33; font-family: Arial, sans-serif;'>
+    <h3>⚠️ Error During Evaluation</h3>
+    <p><strong>Error Message:</strong></p>
+    <pre style='background: #fdd; padding: 10px; border-radius: 4px; overflow-x: auto;'>{str(error)}</pre>
+    <p style='color: #666; margin-top: 15px; font-size: 14px;'>
+        Please ensure data files exist:
+        <br/>• data/intent_training.jsonl
+        <br/>• data/eval_play_script.txt
+    </p>
+</div>
+"""
+        return error_html
+
+
 def build_demo():
     with gr.Blocks(title="StoryWeaver", css=CUSTOM_CSS) as demo:
-        with gr.Column(visible=True, elem_id="sw-landing") as landing_view:
-            gr.HTML(
-                """
+        with gr.Tabs() as tabs:
+            with gr.Tab("🎮 Game", id="game_tab"):
+                with gr.Column(visible=True, elem_id="sw-landing") as landing_view:
+                    gr.HTML(
+                        """
 <div class='sw-landing-panel'>
     <div class='sw-kicker'>Interactive Text Adventure</div>
     <h1 class='sw-hero-title'>StoryWeaver</h1>
@@ -709,59 +869,71 @@ def build_demo():
         </p>
     </div>
 </div>
-                """
-            )
-            gr.Image(value=HELLO_IMAGE_PATH, show_label=False, interactive=False, elem_id="sw-landing-image")
-            enter_button = gr.Button("Start Game", elem_id="sw-enter-btn", variant="primary")
+                    """
+                    )
+                    gr.Image(value=HELLO_IMAGE_PATH, show_label=False, interactive=False, elem_id="sw-landing-image")
+                    enter_button = gr.Button("Start Game", elem_id="sw-enter-btn", variant="primary")
 
-        with gr.Column(visible=False) as game_view:
-            with gr.Row(elem_id="sw-shell"):
-                with gr.Column(scale=3, elem_id="sw-sidebar"):
-                    sidebar_html = gr.HTML("", label="Sidebar")
+                with gr.Column(visible=False) as game_view:
+                    with gr.Row(elem_id="sw-shell"):
+                        with gr.Column(scale=3, elem_id="sw-sidebar"):
+                            sidebar_html = gr.HTML("", label="Sidebar")
 
-                with gr.Column(scale=7, elem_id="sw-main"):
-                    story_header = gr.HTML("", elem_id="sw-header")
-                    story_box = gr.HTML("", elem_id="sw-story")
-                    gr.Markdown("### Choose your next move:", elem_id="sw-choice-title")
+                        with gr.Column(scale=7, elem_id="sw-main"):
+                            story_header = gr.HTML("", elem_id="sw-header")
+                            story_box = gr.HTML("", elem_id="sw-story")
+                            gr.Markdown("### Choose your next move:", elem_id="sw-choice-title")
 
-                    with gr.Row(elem_id="sw-actions"):
-                        option_1_btn = gr.Button("Option 1", variant="secondary")
-                        option_2_btn = gr.Button("Option 2", variant="secondary")
-                        option_3_btn = gr.Button("Option 3", variant="secondary")
+                            with gr.Row(elem_id="sw-actions"):
+                                option_1_btn = gr.Button("Option 1", variant="secondary")
+                                option_2_btn = gr.Button("Option 2", variant="secondary")
+                                option_3_btn = gr.Button("Option 3", variant="secondary")
 
-                    with gr.Row():
-                        start_button = gr.Button("Restart", variant="primary")
-                    system_status = gr.Textbox(label="System Status", interactive=False, max_lines=2)
+                            with gr.Row():
+                                start_button = gr.Button("Restart", variant="primary")
+                            system_status = gr.Textbox(label="System Status", interactive=False, max_lines=2)
 
-        enter_button.click(
-            fn=on_enter_game,
-            inputs=[],
-            outputs=[landing_view, game_view, story_box, sidebar_html, story_header, system_status, option_1_btn, option_2_btn, option_3_btn],
-        )
+                enter_button.click(
+                    fn=on_enter_game,
+                    inputs=[],
+                    outputs=[landing_view, game_view, story_box, sidebar_html, story_header, system_status, option_1_btn, option_2_btn, option_3_btn],
+                )
 
-        start_button.click(
-            fn=on_start,
-            inputs=[],
-            outputs=[story_box, sidebar_html, story_header, system_status, option_1_btn, option_2_btn, option_3_btn],
-        )
+                start_button.click(
+                    fn=on_start,
+                    inputs=[],
+                    outputs=[story_box, sidebar_html, story_header, system_status, option_1_btn, option_2_btn, option_3_btn],
+                )
 
-        option_1_btn.click(
-            fn=on_pick_option_1,
-            inputs=[],
-            outputs=[story_box, sidebar_html, story_header, system_status, option_1_btn, option_2_btn, option_3_btn],
-        )
+                option_1_btn.click(
+                    fn=on_pick_option_1,
+                    inputs=[],
+                    outputs=[story_box, sidebar_html, story_header, system_status, option_1_btn, option_2_btn, option_3_btn],
+                )
 
-        option_2_btn.click(
-            fn=on_pick_option_2,
-            inputs=[],
-            outputs=[story_box, sidebar_html, story_header, system_status, option_1_btn, option_2_btn, option_3_btn],
-        )
+                option_2_btn.click(
+                    fn=on_pick_option_2,
+                    inputs=[],
+                    outputs=[story_box, sidebar_html, story_header, system_status, option_1_btn, option_2_btn, option_3_btn],
+                )
 
-        option_3_btn.click(
-            fn=on_pick_option_3,
-            inputs=[],
-            outputs=[story_box, sidebar_html, story_header, system_status, option_1_btn, option_2_btn, option_3_btn],
-        )
+                option_3_btn.click(
+                    fn=on_pick_option_3,
+                    inputs=[],
+                    outputs=[story_box, sidebar_html, story_header, system_status, option_1_btn, option_2_btn, option_3_btn],
+                )
+
+            with gr.Tab("📊 Performance Evaluation", id="evaluation_tab"):
+                gr.Markdown("## System Performance Evaluation\nClick the button below to run a complete performance evaluation.")
+                
+                eval_button = gr.Button("🔍 Run Evaluation", variant="primary", scale=1)
+                eval_result = gr.HTML("", label="Evaluation Results", visible=True)
+                
+                eval_button.click(
+                    fn=on_run_evaluation,
+                    inputs=[],
+                    outputs=[eval_result],
+                )
 
     return demo
 

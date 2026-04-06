@@ -206,6 +206,39 @@ def evaluate_user_experience_proxies(generation_report):
     }
 
 
+def run_full_evaluation(
+    intent_data_path: str = "data/intent_training.jsonl",
+    play_script_path: str = "data/eval_play_script.txt",
+    max_turns: int = 6,
+) -> dict:
+    """Run complete evaluation and return report dictionary.
+    
+    Used by both CLI and Gradio UI.
+    
+    Args:
+        intent_data_path: Path to intent evaluation dataset in JSONL format
+        play_script_path: Path to player action script (one per line)
+        max_turns: Maximum number of script turns to evaluate
+        
+    Returns:
+        Dictionary with intent_matching_accuracy, generation_responsiveness, and user_experience_proxy
+    """
+    intent_dataset = load_intent_dataset(intent_data_path)
+    intent_recognizer = IntentRecognizer()
+    intent_report = evaluate_intent_matching(intent_recognizer, intent_dataset)
+
+    generation_report = evaluate_generation_responsiveness(play_script_path, max_turns=max_turns)
+    ux_report = evaluate_user_experience_proxies(generation_report)
+
+    full_report = {
+        "intent_matching_accuracy": intent_report,
+        "generation_responsiveness": generation_report,
+        "user_experience_proxy": ux_report,
+    }
+
+    return full_report
+
+
 def main():
     parser = argparse.ArgumentParser(description="Evaluate StoryWeaver performance.")
     parser.add_argument(
@@ -232,18 +265,11 @@ def main():
 
     args = parser.parse_args()
 
-    intent_dataset = load_intent_dataset(args.intent_data)
-    intent_recognizer = IntentRecognizer()
-    intent_report = evaluate_intent_matching(intent_recognizer, intent_dataset)
-
-    generation_report = evaluate_generation_responsiveness(args.play_script, max_turns=args.max_turns)
-    ux_report = evaluate_user_experience_proxies(generation_report)
-
-    full_report = {
-        "intent_matching_accuracy": intent_report,
-        "generation_responsiveness": generation_report,
-        "user_experience_proxy": ux_report,
-    }
+    full_report = run_full_evaluation(
+        intent_data_path=args.intent_data,
+        play_script_path=args.play_script,
+        max_turns=args.max_turns,
+    )
 
     output_path = Path(args.output)
     output_path.write_text(json.dumps(full_report, ensure_ascii=False, indent=2), encoding="utf-8")
