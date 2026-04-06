@@ -99,6 +99,24 @@ STORYWEAVER_CONSISTENCY_CHECK_INTERVAL=3
 python main.py
 ```
 
+## Gradio 交互界面（System implementation）
+
+项目现已提供基于 Gradio 的 Web 交互界面，可以通过浏览器进行文本冒险互动。
+
+```powershell
+python app_gradio.py
+```
+
+说明：依赖已在 `requirements.txt` 中按 Python 版本自动选择 Gradio 版本（Python 3.9 使用 4.x，Python 3.10+ 使用 5.x）。
+
+默认会启动在 `http://127.0.0.1:7860`。你可以：
+
+- 在输入框中自由输入动作
+- 从下拉框选择系统推荐动作
+- 实时查看叙事日志、系统状态和当前可选动作
+
+该界面复用了与命令行版本一致的核心流程（意图识别、剧情生成、一致性检查与状态更新）。
+
 启动后，你可以：
 
 - 输入自由文本，例如“去检查前面的石门”
@@ -140,6 +158,29 @@ python train_intent_classifier.py --epochs 4 --batch-size 8 --learning-rate 2e-5
 ```
 
 训练完成后会在输出目录生成模型文件和 `training_metadata.json`。
+
+## 性能评估（Performance evaluation）
+
+项目现已提供评估脚本，用于衡量叙事质量代理指标、交互响应速度和玩家意图匹配准确率。
+
+```powershell
+python evaluate_performance.py
+```
+
+默认评估内容：
+
+- 意图匹配准确率：基于 `data/intent_training.jsonl` 计算总体与分类别准确率
+- 生成响应指标：基于 `data/eval_play_script.txt` 统计每回合生成耗时（均值/中位数/最小/最大）
+- 连贯性代理指标：统计一致性问题数量与自动修复比例
+- 用户体验代理分：基于回合完成率、响应速度和修复比例计算简化分数
+
+常用参数示例：
+
+```powershell
+python evaluate_performance.py --max-turns 8 --output reports/eval_report.json
+```
+
+评估结束后会输出 JSON 报告文件，便于课程汇报或后续对比实验。
 
 ## 技术说明
 

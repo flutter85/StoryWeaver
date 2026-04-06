@@ -1,0 +1,33 @@
+{
+  "intent_matching_accuracy": {
+    "overall_accuracy": 0.9722222222222222,
+    "correct": 35,
+    "total": 36,
+    "per_label_accuracy": {
+      "EXPLORE": 1.0,
+      "NEGOTIATE": 0.9166666666666666,
+      "ATTACK": 1.0
+    }
+  },
+  "generation_responsiveness": {
+    "turns_total": 3,
+    "turns_successful": 3,
+    "turns_failed": 0,
+    "latency": {
+      "mean": 10.758922099999998,
+      "median": 9.261571000000004,
+      "min": 8.382798199999996,
+      "max": 14.632397099999991
+    },
+    "consistency": {
+      "mean_issues_per_turn": 0,
+      "repaired_turn_ratio": 0.3333333333333333
+    },
+    "failures": []
+  },
+  "user_experience_proxy": {
+    "turn_completion_ratio": 1.0,
+    "responsiveness_score": 0.4,
+    "immersion_proxy_score": 0.6933333333333334
+  }
+}

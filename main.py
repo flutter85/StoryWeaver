@@ -1,5 +1,6 @@
 import os
 import sys
+import argparse
 
 from intent_recognition import IntentRecognizer
 from intent_config import (
@@ -311,7 +312,37 @@ class StoryWeaverGame:
             self.process_player_input(player_input, selected_intent=selected_intent)
 
 
+def parse_args():
+    parser = argparse.ArgumentParser(description="Run StoryWeaver in CLI or Gradio mode.")
+    parser.add_argument(
+        "--ui",
+        choices=["cli", "gradio"],
+        default="cli",
+        help="Select runtime interface. Use 'cli' for terminal mode or 'gradio' for web UI.",
+    )
+    parser.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="Host used by Gradio when --ui gradio is selected.",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=7860,
+        help="Port used by Gradio when --ui gradio is selected.",
+    )
+    return parser.parse_args()
+
+
 if __name__ == '__main__':
-    configure_console_encoding()
-    game = StoryWeaverGame()
-    game.run()
+    args = parse_args()
+
+    if args.ui == "gradio":
+        from app_gradio import build_demo
+
+        demo = build_demo()
+        demo.launch(server_name=args.host, server_port=args.port, share=False, show_api=False)
+    else:
+        configure_console_encoding()
+        game = StoryWeaverGame()
+        game.run()
