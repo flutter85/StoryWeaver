@@ -6,22 +6,23 @@ class PromptTemplate:
         """Build the prompt sent to the text generation model."""
         prompt = f"""Below is the current adventure context. Continue the story.
 
-    World setting:
+    World:
     {world_setting.strip()}
 
-    Recent story:
+    History:
     {history.strip()}
 
-    Current structured state:
+    State:
     {state_summary.strip()}
 
-    Current branch control information:
+    Branch:
     {branch_summary.strip()}
 
-    The player's current action:
+    Action:
     {current_action}
 
-    Continue what happens next while keeping the story immersive and coherent.
+    Continue the story in 1 to 2 paragraphs.
+    Keep it immersive and coherent.
     Do not let dead characters behave normally again, do not let unacquired items be used directly, and do not contradict locations or events in the current state.
     Output only the new story prose with no options or extra explanation."""
         

@@ -360,21 +360,31 @@ class StoryWeaverSession:
             "ATTACK": "Strike first against the current threat and seize the initiative",
         }
 
-    def build_options_for_story(self, latest_narration: str, history_text: Optional[str] = None, state_summary: Optional[str] = None):
+    def build_options_for_story(
+        self,
+        latest_narration: str,
+        history_text: Optional[str] = None,
+        state_summary: Optional[str] = None,
+        use_model: bool = True,
+    ):
         history_text = history_text or self.game_state.get_recent_history(num_turns=self.get_history_turn_count())
         fallback_options = self._build_fallback_options(latest_narration)
 
-        try:
-            generated_options = self.story_generator.generate_intent_options(
-                world_setting=self.game_state.world_setting,
-                history=history_text,
-                latest_story=latest_narration,
-                state_summary=state_summary or self.game_state.get_state_summary(),
-            )
-            option_warning = ""
-        except Exception as error:
+        if not use_model:
             generated_options = fallback_options
-            option_warning = f"Option generation fallback used: {error}"
+            option_warning = ""
+        else:
+            try:
+                generated_options = self.story_generator.generate_intent_options(
+                    world_setting=self.game_state.world_setting,
+                    history=history_text,
+                    latest_story=latest_narration,
+                    state_summary=state_summary or self.game_state.get_state_summary(),
+                )
+                option_warning = ""
+            except Exception as error:
+                generated_options = fallback_options
+                option_warning = f"Option generation fallback used: {error}"
 
         mapped = [
             {
@@ -392,7 +402,7 @@ class StoryWeaverSession:
             "and a winding path stretches out ahead."
         )
         self.game_state.add_turn(initial_story, "Game Start")
-        self.current_options, option_warning = self.build_options_for_story(initial_story)
+        self.current_options, option_warning = self.build_options_for_story(initial_story, use_model=False)
 
         messages = [("System", "Welcome to StoryWeaver (Gradio Edition)."), ("Narrator", initial_story)]
         if option_warning:
@@ -484,6 +494,7 @@ class StoryWeaverSession:
             new_story,
             history_text=self.game_state.get_recent_history(num_turns=self.get_history_turn_count()),
             state_summary=self.game_state.get_state_summary(),
+            use_model=not self.fast_mode,
         )
 
         self.game_state.add_turn(new_story, player_input)

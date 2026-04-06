@@ -161,9 +161,14 @@ class GameState:
 
         history_text = "[Story History]\n"
         for i, turn in enumerate(recent, 1):
-            history_text += f"Turn {i}:\n"
-            history_text += f"  Narrator: {turn['narrator']}\n"
-            history_text += f"  Player: {turn['player']}\n"
+            narrator_text = str(turn.get('narrator', '')).strip()
+            player_text = str(turn.get('player', '')).strip()
+            if len(narrator_text) > 180:
+                narrator_text = narrator_text[:177].rstrip() + "..."
+            if len(player_text) > 120:
+                player_text = player_text[:117].rstrip() + "..."
+            history_text += f"T{i} N: {narrator_text}\n"
+            history_text += f"T{i} P: {player_text}\n"
         
         return history_text
 
@@ -207,7 +212,7 @@ class GameState:
     def get_state_summary(self):
         """Return a readable story state summary."""
 
-        return "[Story State]\n" + json.dumps(self.story_state, ensure_ascii=False, indent=2)
+        return "[Story State]\n" + json.dumps(self.story_state, ensure_ascii=False, separators=(",", ":"))
 
     def build_branch_summary(self, intent):
         current_scene = self.get_scene_state()
@@ -225,7 +230,7 @@ class GameState:
         context = f"""
 {self.world_setting}
 
-{self.get_recent_history(num_turns=5)}
+{self.get_recent_history(num_turns=2)}
 
     [Current Turn]
     Player action: {current_player_action}
