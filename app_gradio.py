@@ -230,6 +230,26 @@ body {
     font-weight: 600;
 }
 
+#sw-header-row {
+    align-items: flex-start;
+    gap: 12px;
+}
+
+#sw-restart-btn button {
+    margin-top: 8px;
+    min-height: 44px;
+    border-radius: 10px;
+    border: 1px solid #95b3d8 !important;
+    background: #ffffff !important;
+    color: #2a4c73 !important;
+    font-weight: 700;
+}
+
+#sw-restart-btn button:hover {
+    border-color: #6ea8ea !important;
+    box-shadow: 0 6px 14px rgba(77, 130, 197, 0.18);
+}
+
 #sw-story {
     background: #f9fafc;
     border: 1px solid #e0e4ef;
@@ -504,11 +524,11 @@ class StoryWeaverSession:
         self.current_turn += 1
 
         system_notes = [
-            f"Recognized intent: {self.get_intent_name(intent)}",
+            f"Recognized player intent: {self.get_intent_name(intent)}",
             f"Current story branch: {self.game_state.get_scene_label(self.game_state.predict_next_scene(intent))}",
         ]
         if matched_by_option and option_index is not None:
-            system_notes.append(f"Input matched option #{option_index}")
+            system_notes.append(f"Freeform input matched option #{option_index}")
         elif option_index is not None:
             system_notes.append(f"Selected option #{option_index}")
 
@@ -600,8 +620,18 @@ def _ensure_session():
     return session
 
 
-def _run_turn(player_text, selected_intent):
+def _build_system_status_text(session: StoryWeaverSession) -> str:
+    summary = session._system_summary()
+    note = getattr(session, "last_note", "")
+    if note:
+        return f"{summary}\n{note}"
+    return summary
+
+
+def _run_turn(player_text, selected_intent, clear_text_input=False, custom_panel_visible=False):
     session = _ensure_session()
+    text_input_update = gr.update(value="") if clear_text_input else gr.update()
+    custom_panel_update = gr.update(visible=custom_panel_visible)
 
     if not player_text:
         b1, b2, b3 = _button_values(session)
@@ -609,10 +639,12 @@ def _run_turn(player_text, selected_intent):
             _build_story_body(getattr(session, "latest_story", "")),
             _build_sidebar_html(session),
             _build_story_header(session),
-            session._system_summary(),
+            _build_system_status_text(session),
             gr.update(value=b1),
             gr.update(value=b2),
             gr.update(value=b3),
+            text_input_update,
+            custom_panel_update,
         )
 
     try:
@@ -627,10 +659,12 @@ def _run_turn(player_text, selected_intent):
         _build_story_body(getattr(session, "latest_story", "")),
         _build_sidebar_html(session),
         _build_story_header(session),
-        session._system_summary(),
+        _build_system_status_text(session),
         gr.update(value=b1),
         gr.update(value=b2),
         gr.update(value=b3),
+        text_input_update,
+        custom_panel_update,
     )
 
 
@@ -647,10 +681,12 @@ def on_start():
         _build_story_body(session.latest_story),
         _build_sidebar_html(session),
         _build_story_header(session),
-        session._system_summary(),
+        _build_system_status_text(session),
         gr.update(value=b1),
         gr.update(value=b2),
         gr.update(value=b3),
+        gr.update(value=""),
+        gr.update(visible=False),
     )
 
 
@@ -665,31 +701,40 @@ def on_enter_game():
 
 def on_send_text(text_input):
     player_text = (text_input or "").strip()
-    return _run_turn(player_text=player_text, selected_intent=None)
+    return _run_turn(
+        player_text=player_text,
+        selected_intent=None,
+        clear_text_input=True,
+        custom_panel_visible=False,
+    )
 
 
 def on_pick_option_1():
     session = _ensure_session()
     if len(session.current_options) < 1:
-        return _run_turn(player_text="", selected_intent=None)
+        return _run_turn(player_text="", selected_intent=None, custom_panel_visible=False)
     option = session.current_options[0]
-    return _run_turn(player_text=option["text"], selected_intent=option["intent"])
+    return _run_turn(player_text=option["text"], selected_intent=option["intent"], custom_panel_visible=False)
 
 
 def on_pick_option_2():
     session = _ensure_session()
     if len(session.current_options) < 2:
-        return _run_turn(player_text="", selected_intent=None)
+        return _run_turn(player_text="", selected_intent=None, custom_panel_visible=False)
     option = session.current_options[1]
-    return _run_turn(player_text=option["text"], selected_intent=option["intent"])
+    return _run_turn(player_text=option["text"], selected_intent=option["intent"], custom_panel_visible=False)
 
 
 def on_pick_option_3():
     session = _ensure_session()
     if len(session.current_options) < 3:
-        return _run_turn(player_text="", selected_intent=None)
+        return _run_turn(player_text="", selected_intent=None, custom_panel_visible=False)
     option = session.current_options[2]
-    return _run_turn(player_text=option["text"], selected_intent=option["intent"])
+    return _run_turn(player_text=option["text"], selected_intent=option["intent"], custom_panel_visible=False)
+
+
+def on_pick_option_4():
+    return gr.update(visible=True)
 
 
 def _format_evaluation_results(report: dict) -> str:
@@ -880,7 +925,11 @@ def build_demo():
                             sidebar_html = gr.HTML("", label="Sidebar")
 
                         with gr.Column(scale=7, elem_id="sw-main"):
-                            story_header = gr.HTML("", elem_id="sw-header")
+                            with gr.Row(elem_id="sw-header-row"):
+                                with gr.Column(scale=8):
+                                    story_header = gr.HTML("", elem_id="sw-header")
+                                with gr.Column(scale=1):
+                                    start_button = gr.Button("Restart", variant="secondary", elem_id="sw-restart-btn")
                             story_box = gr.HTML("", elem_id="sw-story")
                             gr.Markdown("### Choose your next move:", elem_id="sw-choice-title")
 
@@ -888,39 +937,65 @@ def build_demo():
                                 option_1_btn = gr.Button("Option 1", variant="secondary")
                                 option_2_btn = gr.Button("Option 2", variant="secondary")
                                 option_3_btn = gr.Button("Option 3", variant="secondary")
+                                option_4_btn = gr.Button("✍️  Custom Move", variant="secondary")
 
-                            with gr.Row():
-                                start_button = gr.Button("Restart", variant="primary")
+                            with gr.Column(visible=False) as custom_move_panel:
+                                with gr.Row():
+                                    player_text_input = gr.Textbox(
+                                        label="Option 4 (Custom Move)",
+                                        placeholder="Type your own move here...",
+                                        lines=2,
+                                    )
+                                    send_custom_btn = gr.Button("Submit Custom Move", variant="secondary")
+
                             system_status = gr.Textbox(label="System Status", interactive=False, max_lines=2)
 
                 enter_button.click(
                     fn=on_enter_game,
                     inputs=[],
-                    outputs=[landing_view, game_view, story_box, sidebar_html, story_header, system_status, option_1_btn, option_2_btn, option_3_btn],
+                    outputs=[landing_view, game_view, story_box, sidebar_html, story_header, system_status, option_1_btn, option_2_btn, option_3_btn, player_text_input, custom_move_panel],
                 )
 
                 start_button.click(
                     fn=on_start,
                     inputs=[],
-                    outputs=[story_box, sidebar_html, story_header, system_status, option_1_btn, option_2_btn, option_3_btn],
+                    outputs=[story_box, sidebar_html, story_header, system_status, option_1_btn, option_2_btn, option_3_btn, player_text_input, custom_move_panel],
                 )
 
                 option_1_btn.click(
                     fn=on_pick_option_1,
                     inputs=[],
-                    outputs=[story_box, sidebar_html, story_header, system_status, option_1_btn, option_2_btn, option_3_btn],
+                    outputs=[story_box, sidebar_html, story_header, system_status, option_1_btn, option_2_btn, option_3_btn, player_text_input, custom_move_panel],
                 )
 
                 option_2_btn.click(
                     fn=on_pick_option_2,
                     inputs=[],
-                    outputs=[story_box, sidebar_html, story_header, system_status, option_1_btn, option_2_btn, option_3_btn],
+                    outputs=[story_box, sidebar_html, story_header, system_status, option_1_btn, option_2_btn, option_3_btn, player_text_input, custom_move_panel],
                 )
 
                 option_3_btn.click(
                     fn=on_pick_option_3,
                     inputs=[],
-                    outputs=[story_box, sidebar_html, story_header, system_status, option_1_btn, option_2_btn, option_3_btn],
+                    outputs=[story_box, sidebar_html, story_header, system_status, option_1_btn, option_2_btn, option_3_btn, player_text_input, custom_move_panel],
+                )
+
+                option_4_btn.click(
+                    fn=on_pick_option_4,
+                    inputs=[],
+                    outputs=[custom_move_panel],
+                )
+
+                send_custom_btn.click(
+                    fn=on_send_text,
+                    inputs=[player_text_input],
+                    outputs=[story_box, sidebar_html, story_header, system_status, option_1_btn, option_2_btn, option_3_btn, player_text_input, custom_move_panel],
+                )
+
+                player_text_input.submit(
+                    fn=on_send_text,
+                    inputs=[player_text_input],
+                    outputs=[story_box, sidebar_html, story_header, system_status, option_1_btn, option_2_btn, option_3_btn, player_text_input, custom_move_panel],
                 )
 
             with gr.Tab("📊 Performance Evaluation", id="evaluation_tab"):
